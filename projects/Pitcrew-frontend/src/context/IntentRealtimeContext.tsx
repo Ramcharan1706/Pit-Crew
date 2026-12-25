@@ -75,7 +75,9 @@ export function IntentRealtimeProvider({children}:{children:React.ReactNode}) {
     finally{setLoading(false);}
   },[activeAddress,authenticated]);
   const acceptPrice=useCallback((p:number|null|undefined,at:string|null|undefined,status?:string)=>{
-    if(typeof p!=='number'||!Number.isFinite(p)||p<=0||status==='unavailable'||!at||Date.now()-Date.parse(at)>300000){setLatestPrice(null);return;}
+    const observedAt=at ? Date.parse(at) : Number.NaN;
+    const age=Date.now()-observedAt;
+    if(typeof p!=='number'||!Number.isFinite(p)||p<=0||status==='unavailable'||typeof at!=='string'||!Number.isFinite(observedAt)||age < -10_000||age > 300_000){setLatestPrice(null);return;}
     setLatestPrice(p);setPriceHistory(prev=>prev[prev.length-1]?.timestamp===at?prev:[...prev,{price:p,timestamp:at}].slice(-180));
   },[]);
   const refreshPrice=useCallback(async()=>{

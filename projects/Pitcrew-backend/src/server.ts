@@ -286,7 +286,9 @@ app.post('/intents/:id/submit-execution',requireAuth,writeLimit,wrap(async(req,r
   // Persist signed payload before broadcasting. Worker may safely resend this exact ID.
   const changed=await prisma.intent.updateMany({where:{id:i.id,userAddress:who,status:'triggered',pendingTxId:i.pendingTxId,submittedAt:null,OR:[{expirationAt:null},{expirationAt:{gt:new Date()}}]},data:{signedTxn:Buffer.from(proof.blob).toString('base64'),submittedAt:new Date()}});
   if(!changed.count)throw conflict('Payment already submitted or intent changed');
-  try{await algod.sendRawTransaction(proof.blob).do();}catch{ /* network ambiguity: retain the same reservation */ }
+  try{await algod.sendRawTransaction(proof.blob).do();}catch(error){
+    console.error('Payment broadcast outcome is unknown; retaining the same reservation',safeErrorDetails(error));
+  }
   emit('intent_updated',await owned(i.id,who));
   res.status(202).json({status:'pending',txId:proof.txId,message:'Payment reserved and submitted for confirmation. Do not send another payment.'});
 }));
@@ -335,7 +337,10 @@ app.post('/intents/:id/confirm-execution',requireAuth,writeLimit,wrap(async(req,
     return res.json(publicIntent(i));
   }
   if(!i.pendingTxId||i.pendingTxId!==id)throw conflict('No matching reserved payment');
-  try {await reconcile(i);} catch (error) { if(process.env.NODE_ENV==='test') console.error('Reconcile failure',error); }
+  try {await reconcile(i);} catch (error) {
+    console.error('Payment confirmation lookup failed',safeErrorDetails(error));
+    throw new HttpError(503,'Payment confirmation is temporarily unavailable; the existing reservation remains protected');
+  }
   const updated=await owned(i.id,who);
   if(updated.status==='executed')return res.json(publicIntent(updated));
   res.status(202).json({status:'pending',message:updated.pendingTxId?'Awaiting confirmation; do not create another payment':'No confirmation recorded for the previous payment; refresh the intent'});
@@ -365,7 +370,9 @@ async function monitor() {
       }
     }
     const pending=await prisma.intent.findMany({where:{status:'triggered',pendingTxId:{not:null}},orderBy:{updatedAt:'asc'},take:100});
-    for(const i of pending)try{await reconcile(i);}catch{/* Retry only safe reconciliation on next tick. */}
+    for(const i of pending)try{await reconcile(i);}catch(error){
+      console.error('Payment reconciliation deferred',safeErrorDetails(error));
+    }
   }catch(e){console.error('Monitor temporarily unavailable',e instanceof Error?e.name:'unknown');}
   finally{monitoring=false;}
 }
@@ -393,5 +400,17 @@ async function start() {
   }
 }
 void start();
-async function shutdown(){if(interval)clearInterval(interval);io.close();if(server.listening)server.close();await prisma.$disconnect();process.exit(0);}
+let shuttingDown=false;
+async function shutdown(){
+  if(shuttingDown)return;
+  shuttingDown=true;
+  if(interval)clearInterval(interval);
+  try{
+    await io.close();
+    await prisma.$disconnect();
+  }catch(error){
+    console.error('PitCrew API shutdown failed',safeErrorDetails(error));
+    process.exitCode=1;
+  }
+}
 process.on('SIGTERM',()=>void shutdown());process.on('SIGINT',()=>void shutdown());

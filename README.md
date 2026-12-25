@@ -12,7 +12,7 @@ PitCrew is a Testnet-only conditional ALGO transfer application. The backend wat
 
 ## Local development
 
-Use Node.js 20 or later and npm. Open two PowerShell terminals from the repository root.
+Use Node.js 22 and npm. The backend pins Node 22 for Render so it does not silently move to a new major Node release. Open two PowerShell terminals from the repository root.
 
 ### Backend
 

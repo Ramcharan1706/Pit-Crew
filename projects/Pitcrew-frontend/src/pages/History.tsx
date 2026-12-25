@@ -3,16 +3,19 @@ import { Link } from 'react-router-dom'
 import { useWallet } from '@txnlab/use-wallet-react'
 import { EmptyState } from '../components/ui/EmptyState'
 import { useIntentRealtime } from '../context/IntentRealtimeContext'
+import { Intent } from '../types/intent'
 import { formatDate } from '../utils/formatters'
 import { getTxnExplorerUrl } from '../utils/explorer'
 
 type HistoryFilter = 'executed' | 'cancelled' | 'expired'
 
-const isExpired = (expirationAt: string | null, status: string): boolean => {
-  if (!expirationAt || status !== 'active') {
-    return false
+const isExpired = (intent: Intent): boolean => {
+  if (intent.status === 'cancelled') {
+    return intent.cancelReason === 'expired'
   }
-  return new Date(expirationAt).getTime() <= Date.now()
+  return intent.status === 'active'
+    && !!intent.expirationAt
+    && new Date(intent.expirationAt).getTime() <= Date.now()
 }
 
 export const History: React.FC = () => {
@@ -25,7 +28,7 @@ export const History: React.FC = () => {
       .filter((intent) => {
         if (filter === 'executed') return intent.status === 'executed'
         if (filter === 'cancelled') return intent.status === 'cancelled'
-        return isExpired(intent.expirationAt, intent.status)
+        return isExpired(intent)
       })
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
   }, [intents, filter])
@@ -85,7 +88,7 @@ export const History: React.FC = () => {
               </thead>
               <tbody>
                 {rows.map((intent) => {
-                  const statusLabel = isExpired(intent.expirationAt, intent.status) ? 'expired' : intent.status
+                  const statusLabel = isExpired(intent) ? 'expired' : intent.status
                   const strategyLabel = intent.condition === 'price_drop_pct' ? 'Stop Loss' : 'Breakout Buy'
                   const rowTime = intent.executedAt || intent.cancelledAt || intent.updatedAt
 

@@ -12,6 +12,12 @@ export interface HealthResponse {
   priceStatus?: string;
 }
 
+export interface MarketPriceResponse {
+  price: number | null;
+  observedAt: string | null;
+  priceStatus: 'fresh' | 'unavailable';
+}
+
 export interface AuthChallengeResponse {
   address: string;
   challengeId: string;
@@ -47,8 +53,8 @@ export const intentApi = {
     } catch (error) { throw toFriendlyError(error); }
   },
   logout: async (token: string): Promise<void> => { await api.post('/auth/logout', {}, { headers:{Authorization:'Bearer '+token},timeout:5000 }); },
-  marketPrice: async (): Promise<HealthResponse> => {
-    const {data}=await api.get<HealthResponse>('/market/price'); return data;
+  marketPrice: async (): Promise<MarketPriceResponse> => {
+    const {data}=await api.get<MarketPriceResponse>('/market/price'); return data;
   },
   prepareExecution: async (id: string): Promise<{txId:string; unsignedTxn:string|null; submitted:boolean}> => {
     try {return (await api.post<{txId:string; unsignedTxn:string|null; submitted:boolean}>('/intents/'+id+'/prepare-execution')).data;} catch(error){throw toFriendlyError(error);}

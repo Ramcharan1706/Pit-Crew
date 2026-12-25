@@ -15,7 +15,7 @@ import { getTxnExplorerUrl } from '../utils/explorer'
 export const TriggerCenter: React.FC = () => {
   const { activeAddress } = useWallet()
   const { enqueueSnackbar } = useSnackbar()
-  const { intents, loading, refreshIntents, latestPrice } = useIntentRealtime()
+  const { intents, loading, fetchError, refreshIntents, latestPrice } = useIntentRealtime()
   const approval = useTransactionApproval()
   const [cancelBusyId, setCancelBusyId] = useState<string | null>(null)
   const [selectedIntent, setSelectedIntent] = useState<Intent | null>(null)
@@ -88,6 +88,8 @@ export const TriggerCenter: React.FC = () => {
         <div className="flex justify-center py-12">
           <Spinner />
         </div>
+      ) : fetchError ? (
+        <div className="rounded-2xl border border-red-300/25 bg-red-500/10 p-4 text-red-200">{fetchError}</div>
       ) : triggered.length === 0 ? (
         <EmptyState
           title="No triggered intents"
