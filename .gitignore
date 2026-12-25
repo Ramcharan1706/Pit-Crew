@@ -168,3 +168,10 @@ cython_debug/
 # NPM
 node_modules
 
+
+# Do not commit runtime credentials or local data.
+**/.env.*
+!**/.env.example
+*.db
+*.db-journal
+*.tsbuildinfo
