@@ -1,4 +1,6 @@
 import React from 'react';
+import { useWallet } from '@txnlab/use-wallet-react';
+import { useIntentRealtime } from '../context/IntentRealtimeContext';
 import { Routes, Route } from 'react-router-dom';
 import { MainLayout } from '../components/layout/MainLayout';
 import { Dashboard } from '../pages/Dashboard';
@@ -12,6 +14,17 @@ import { Profile } from '../pages/Profile';
 import Account from '../pages/Account';
 
 export const AppRoutes: React.FC = () => {
+  const {activeAddress}=useWallet();
+  const {authenticated,authLoading,authError,signIn}=useIntentRealtime();
+  if(activeAddress&&!authenticated)return <MainLayout>
+    <section className="surface-card max-w-xl mx-auto p-8 rounded-3xl">
+      <p className="text-xs uppercase tracking-widest text-sky-300">Testnet · Secure sign-in</p>
+      <h1 className="text-3xl font-bold text-white mt-2">Verify your wallet</h1>
+      <p className="mt-4 text-slate-300">Sign a zero-ALGO, zero-fee self-payment proof. This is only for authentication and is never broadcast. No funds are moved. Use a standard single-signature Testnet account.</p>
+      {authError&&<p role="alert" className="mt-4 text-red-300">{authError}</p>}
+      <button disabled={authLoading} onClick={()=>void signIn()} className="mt-6 rounded-xl bg-sky-600 px-5 py-3 text-white font-medium disabled:opacity-50">{authLoading?'Waiting for wallet…':'Verify wallet ownership'}</button>
+    </section>
+  </MainLayout>;
   return (
     <MainLayout>
       <Routes>

@@ -23,10 +23,10 @@ const TITLES: Record<string, string> = {
 export const Topbar: React.FC<TopbarProps> = ({ onOpenSidebar }) => {
   const location = useLocation()
   const { activeAddress, wallets, activeWallet } = useWallet()
-  const { latestPrice, connectionStatus } = useIntentRealtime()
+  const { latestPrice, connectionStatus, signOut } = useIntentRealtime()
   const [isPickerOpen, setIsPickerOpen] = useState(false)
   const [baseline, setBaseline] = useState<number | null>(null)
-  const networkLabel = (import.meta.env.VITE_ALGOD_NETWORK || 'testnet').toUpperCase()
+  const networkLabel = 'TESTNET'
 
   useEffect(() => {
     if (!latestPrice || latestPrice <= 0) {
@@ -67,6 +67,7 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenSidebar }) => {
 
   const handleDisconnect = async () => {
     if (!activeWallet) return
+    await signOut()
     await activeWallet.disconnect()
     setIsPickerOpen(false)
   }
@@ -92,7 +93,7 @@ export const Topbar: React.FC<TopbarProps> = ({ onOpenSidebar }) => {
           <div className="hidden rounded-xl border border-slate-700 bg-slate-900/85 px-3 py-2 md:block">
             <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500">ALGO</p>
             <div className="mt-1 flex items-center gap-2">
-              <span className="ticker-live font-mono text-sm font-semibold text-slate-100">${formatCurrency(latestPrice ?? 0, 4)}</span>
+              <span className="ticker-live font-mono text-sm font-semibold text-slate-100">{latestPrice===null ? "Price unavailable" : "$"+formatCurrency(latestPrice,4)}</span>
               <span className={`text-xs font-semibold ${changePct >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                 {formatPercentage(changePct)}
               </span>

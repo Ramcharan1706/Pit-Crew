@@ -130,7 +130,7 @@ export const CreateIntent: React.FC = () => {
 
     const raw = ((trigger - latestPrice) / latestPrice) * 100
     if (strategy.triggerDirection === 'down') {
-      return Math.max(0, Math.abs(raw))
+      return raw < 0 ? Math.abs(raw) : 0
     }
 
     return Math.max(0, raw)
@@ -170,8 +170,8 @@ export const CreateIntent: React.FC = () => {
     }
 
     const amount = Number(amountAlgo)
-    if (!Number.isFinite(amount) || amount <= 0) {
-      nextErrors.amountAlgo = 'Amount must be greater than 0.'
+    if (!Number.isFinite(amount) || amount <= 0 || !/^\d+(?:\.\d{1,6})?$/.test(amountAlgo.trim())) {
+      nextErrors.amountAlgo = 'Enter a positive amount with up to 6 decimal places.'
     }
 
     if (triggerMode === 'percent') {
@@ -225,9 +225,10 @@ export const CreateIntent: React.FC = () => {
       const payload: CreateIntentDto = {
         userAddress,
         recipient: recipient.trim(),
-        amountAlgo: Number(amountAlgo),
+        amountAlgo: amountAlgo.trim(),
         condition: strategy.condition,
         targetValue: Number(targetValue),
+        ...(triggerMode === "price" ? {targetPrice:Number(triggerPrice)} : {}),
         expirationMinutes: Number(expirationMinutes),
       }
 

@@ -37,7 +37,7 @@ export const Intents: React.FC = () => {
   const filtered = useMemo(() => {
     return intents.filter((intent) => {
       if (statusFilter !== 'all') {
-        if (statusFilter === 'expired' && !isIntentExpired(intent)) {
+        if (statusFilter === 'expired' && !isIntentExpired(intent) && !intent.pendingTxId) {
           return false;
         }
 
@@ -133,7 +133,7 @@ export const Intents: React.FC = () => {
             <div key={intent.id} className="space-y-2">
               <IntentCard
                 intent={intent}
-                onCancel={(intent.status === 'active' || intent.status === 'triggered') && !isIntentExpired(intent)
+                onCancel={(intent.status === 'active' || intent.status === 'triggered') && !isIntentExpired(intent) && !intent.pendingTxId
                   ? () => void handleCancel(intent.id)
                   : undefined}
               />

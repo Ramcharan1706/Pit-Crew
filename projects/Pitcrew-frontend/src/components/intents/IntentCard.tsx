@@ -21,9 +21,7 @@ export const IntentCard: React.FC<IntentCardProps> = ({
   const timeRemaining = intent.expirationAt ? formatTimeRemaining(intent.expirationAt) : null
   const isPending = intent.status === 'triggered'
   const strategyLabel = intent.condition === 'price_drop_pct' ? 'Stop Loss' : 'Breakout Buy'
-  const computedTrigger = intent.condition === 'price_drop_pct'
-    ? intent.initialPrice * (1 - intent.targetValue / 100)
-    : intent.initialPrice * (1 + intent.targetValue / 100)
+  const computedTrigger = intent.targetPrice
 
   const currentPrice = intent.triggerPrice || intent.initialPrice
   const delta = intent.initialPrice > 0

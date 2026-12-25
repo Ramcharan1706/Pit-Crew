@@ -1,204 +1,108 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React,{createContext,useContext,useEffect,useMemo,useRef,useState,useCallback} from 'react';
 import { useSnackbar } from 'notistack';
 import { useWallet } from '@txnlab/use-wallet-react';
 import { Intent } from '../types/intent';
 import { intentApi } from '../services/intentApi';
+import { getAuthToken,setAuthToken } from '../services/authToken';
 import { socketService } from '../services/socket';
+import { checkedProof,toBase64 } from '../utils/walletProof';
+import { profileSettingsStore } from '../store/profileSettings';
 
-type ConnectionStatus = 'connected' | 'disconnected' | 'reconnecting';
-
-export interface PricePoint {
-  price: number;
-  timestamp: string;
+type ConnectionStatus='connected'|'disconnected'|'reconnecting';
+export interface PricePoint {price:number;timestamp:string}
+interface ContextValue {
+  intents:Intent[];loading:boolean;fetchError:string|null;latestPrice:number|null;priceHistory:PricePoint[];
+  connectionStatus:ConnectionStatus;authenticated:boolean;authLoading:boolean;authError:string|null;
+  signIn:()=>Promise<void>;signOut:()=>Promise<void>;refreshIntents:()=>Promise<void>;refreshPrice:()=>Promise<void>;upsertIntent:(intent:Intent)=>void;
 }
-
-const MAX_PRICE_POINTS = 180;
-
-interface IntentRealtimeContextValue {
-  intents: Intent[];
-  loading: boolean;
-  fetchError: string | null;
-  latestPrice: number | null;
-  priceHistory: PricePoint[];
-  connectionStatus: ConnectionStatus;
-  refreshIntents: () => Promise<void>;
-  refreshPrice: () => Promise<void>;
-  upsertIntent: (intent: Intent) => void;
-}
-
-const IntentRealtimeContext = createContext<IntentRealtimeContextValue | undefined>(undefined);
-
-export const IntentRealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { activeAddress } = useWallet();
-  const { enqueueSnackbar } = useSnackbar();
-  const [intents, setIntents] = useState<Intent[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [fetchError, setFetchError] = useState<string | null>(null);
-  const [latestPrice, setLatestPrice] = useState<number | null>(null);
-  const [priceHistory, setPriceHistory] = useState<PricePoint[]>([]);
-  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected');
-
-  const appendPricePoint = (price: number, timestamp?: string) => {
-    if (!Number.isFinite(price) || price <= 0) {
-      return;
-    }
-
-    const nextPoint: PricePoint = {
-      price,
-      timestamp: timestamp || new Date().toISOString(),
-    };
-
-    setPriceHistory((previous) => {
-      const last = previous[previous.length - 1];
-      if (last && Math.abs(last.price - price) < 0.0000001) {
-        return previous;
-      }
-
-      return [...previous, nextPoint].slice(-MAX_PRICE_POINTS);
-    });
-  };
-
-  const upsertIntent = (incomingIntent: Intent) => {
-    setIntents((previous) => {
-      const index = previous.findIndex((intent) => intent.id === incomingIntent.id);
-      if (index === -1) {
-        return [incomingIntent, ...previous];
-      }
-
-      const updated = [...previous];
-      updated[index] = { ...updated[index], ...incomingIntent };
-      return updated;
-    });
-  };
-
-  const refreshIntents = async () => {
-    if (!activeAddress) {
-      setIntents([]);
-      return;
-    }
-
-    setLoading(true);
-    setFetchError(null);
+const Context=createContext<ContextValue|undefined>(undefined);
+export function IntentRealtimeProvider({children}:{children:React.ReactNode}) {
+  const {activeAddress,signTransactions}=useWallet();
+  const {enqueueSnackbar}=useSnackbar();
+  const [verified,setVerified]=useState<string|null>(null),[authLoading,setAuthLoading]=useState(false),[authError,setAuthError]=useState<string|null>(null);
+  const active=useRef(activeAddress);active.current=activeAddress;
+  const signing=useRef(false);
+  const [intents,setIntents]=useState<Intent[]>([]),[loading,setLoading]=useState(false),[fetchError,setFetchError]=useState<string|null>(null);
+  const [latestPrice,setLatestPrice]=useState<number|null>(null),[priceHistory,setPriceHistory]=useState<PricePoint[]>([]);
+  const [connectionStatus,setConnectionStatus]=useState<ConnectionStatus>('disconnected');
+  const authenticated=!!activeAddress&&verified===activeAddress&&!!getAuthToken();
+  const clearSession=useCallback(()=>{
+    setAuthToken(null);setVerified(null);setIntents([]);setFetchError(null);setConnectionStatus('disconnected');socketService.disconnect();
+  },[]);
+  const signOut=useCallback(async()=>{
+    const token=getAuthToken();clearSession();
+    if(token)await intentApi.logout(token).catch(()=>{});
+  },[clearSession]);
+  useEffect(()=>{
+    if(verified&&verified!==activeAddress)void signOut();
+  },[activeAddress,verified,signOut]);
+  useEffect(()=>{
+    const expired=()=>{clearSession();setAuthError('Session expired; please verify your wallet again.');};
+    window.addEventListener('pitcrew-session-expired',expired);
+    return ()=>window.removeEventListener('pitcrew-session-expired',expired);
+  },[clearSession]);
+  const signIn=async()=>{
+    if(!activeAddress||!signTransactions||signing.current)return;
+    const wallet=activeAddress;signing.current=true;setAuthLoading(true);setAuthError(null);
     try {
-      const data = await intentApi.list(activeAddress);
-      setIntents(data);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to load intents';
-      setFetchError(message);
-    } finally {
-      setLoading(false);
-    }
+      if(getAuthToken())await signOut();
+      const c=await intentApi.requestAuthChallenge(wallet);
+      if(c.address!==wallet||active.current!==wallet)throw new Error('Wallet changed during sign-in');
+      const raw=checkedProof(c.unsignedTxn,c.challengeId,wallet);
+      const signed=await signTransactions([raw]);
+      if(!signed?.[0])throw new Error('Wallet sign-in cancelled');
+      const result=await intentApi.verifyAuthChallenge(c.challengeId,toBase64(signed[0]));
+      if(result.address!==wallet||!result.token||active.current!==wallet)throw new Error('Wallet changed during sign-in');
+      setAuthToken(result.token);setVerified(wallet);
+      enqueueSnackbar('Wallet verified', {variant:'success'});
+    }catch(e){setAuthError(e instanceof Error?e.message:'Sign-in failed');}
+    finally{signing.current=false;setAuthLoading(false);}
   };
-
-  const refreshPrice = async () => {
-    try {
-      const health = await intentApi.health();
-      if (typeof health.price === 'number') {
-        setLatestPrice(health.price);
-        appendPricePoint(health.price, health.observedAt);
-      }
-    } catch {
-      // Do not block UX if price service is momentarily unavailable.
-    }
-  };
-
-  useEffect(() => {
+  const upsertIntent=useCallback((incoming:Intent)=>{
+    if(incoming.userAddress!==active.current)return;
+    setIntents(prev=>{
+      const existing=prev.find(x=>x.id===incoming.id);
+      if(existing&&Date.parse(existing.updatedAt)>Date.parse(incoming.updatedAt))return prev;
+      return existing?prev.map(x=>x.id===incoming.id?incoming:x):[incoming,...prev];
+    });
+  },[]);
+  const refreshIntents=useCallback(async()=>{
+    const wallet=activeAddress,token=getAuthToken();
+    if(!authenticated||!wallet||!token)return;
+    setLoading(true);setFetchError(null);
+    try {const data=await intentApi.list(wallet);if(active.current===wallet&&getAuthToken()===token)setIntents(data);}
+    catch(e){if(active.current===wallet&&getAuthToken()===token)setFetchError(e instanceof Error?e.message:'Failed to load intents');}
+    finally{setLoading(false);}
+  },[activeAddress,authenticated]);
+  const acceptPrice=useCallback((p:number|null|undefined,at:string|null|undefined,status?:string)=>{
+    if(typeof p!=='number'||!Number.isFinite(p)||p<=0||status==='unavailable'||!at||Date.now()-Date.parse(at)>300000){setLatestPrice(null);return;}
+    setLatestPrice(p);setPriceHistory(prev=>prev[prev.length-1]?.timestamp===at?prev:[...prev,{price:p,timestamp:at}].slice(-180));
+  },[]);
+  const refreshPrice=useCallback(async()=>{
+    try {const p=await intentApi.marketPrice();acceptPrice(p.price,p.observedAt,p.priceStatus);}catch{setLatestPrice(null);}
+  },[acceptPrice]);
+  useEffect(()=>{void refreshPrice();const timer=window.setInterval(()=>void refreshPrice(),30000);return ()=>window.clearInterval(timer);},[refreshPrice]);
+  useEffect(()=>{
+    if(!authenticated)return;
+    const token=getAuthToken();if(!token)return;
     void refreshIntents();
-  }, [activeAddress]);
-
-  useEffect(() => {
-    void refreshPrice();
-    const intervalId = window.setInterval(() => {
-      void refreshPrice();
-    }, 10000);
-
-    return () => {
-      window.clearInterval(intervalId);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!activeAddress) {
-      return;
-    }
-
-    socketService.joinUser(activeAddress);
-    const unsubscribePrice = socketService.subscribePrice((snapshot) => {
-      if (typeof snapshot.usd === 'number' && snapshot.usd > 0) {
-        setLatestPrice(snapshot.usd);
-        appendPricePoint(snapshot.usd);
-      }
-    });
-
-    const unsubscribeCreated = socketService.subscribe('intent_created', (intent) => {
-      if (intent.userAddress !== activeAddress) return;
-      upsertIntent(intent);
-      enqueueSnackbar('New intent created', { variant: 'success' });
-    });
-
-    const unsubscribeTriggered = socketService.subscribe('intent_triggered', (intent) => {
-      if (intent.userAddress !== activeAddress) return;
-      upsertIntent(intent);
-      enqueueSnackbar('Intent triggered: approval required', { variant: 'warning' });
-    });
-
-    const unsubscribeExecuted = socketService.subscribe('intent_executed', (intent) => {
-      if (intent.userAddress !== activeAddress) return;
-      upsertIntent(intent);
-      enqueueSnackbar('Intent executed on-chain', { variant: 'success' });
-    });
-
-    const unsubscribeCancelled = socketService.subscribe('intent_cancelled', (intent) => {
-      if (intent.userAddress !== activeAddress) return;
-      upsertIntent(intent);
-      enqueueSnackbar('Intent cancelled', { variant: 'info' });
-    });
-
-    return () => {
-      socketService.leaveUser(activeAddress);
-      unsubscribePrice();
-      unsubscribeCreated();
-      unsubscribeTriggered();
-      unsubscribeExecuted();
-      unsubscribeCancelled();
-    };
-  }, [activeAddress, enqueueSnackbar]);
-
-  useEffect(() => {
-    const stop = socketService.onConnectionState((state) => {
-      setConnectionStatus(state);
-      if (state === 'connected' && activeAddress) {
-        socketService.joinUser(activeAddress);
-      }
-    });
-
-    return () => {
-      stop();
-    };
-  }, [activeAddress]);
-
-  const value = useMemo(
-    () => ({
-      intents,
-      loading,
-      fetchError,
-      latestPrice,
-      priceHistory,
-      connectionStatus,
-      refreshIntents,
-      refreshPrice,
-      upsertIntent,
-    }),
-    [intents, loading, fetchError, latestPrice, priceHistory, connectionStatus],
-  );
-
-  return <IntentRealtimeContext.Provider value={value}>{children}</IntentRealtimeContext.Provider>;
-};
-
-export const useIntentRealtime = () => {
-  const context = useContext(IntentRealtimeContext);
-  if (!context) {
-    throw new Error('useIntentRealtime must be used within IntentRealtimeProvider');
-  }
-  return context;
-};
+    if(activeAddress)void profileSettingsStore.fetch(activeAddress);
+    const preferences=(wallet:string)=>profileSettingsStore.loadCached(wallet)?.notificationPreferences;
+    const timer=window.setInterval(()=>{void refreshIntents();void intentApi.getAuthSession().catch(()=>{});},20000);
+    const unsub=[
+      socketService.onConnectionState(s=>{setConnectionStatus(s);if(s==='connected')void refreshIntents();}),
+      socketService.subscribePrice(p=>acceptPrice(p.usd,p.observedAt,p.priceStatus)),
+      socketService.subscribe('intent_created',upsertIntent),
+      socketService.subscribe('intent_updated',upsertIntent),
+      socketService.subscribe('intent_triggered',i=>{upsertIntent(i);const p=preferences(i.userAddress);if(p?.inApp!==false&&p?.triggerAlerts!==false)enqueueSnackbar('Intent triggered: approval required',{variant:'warning'});}),
+      socketService.subscribe('intent_executed',i=>{upsertIntent(i);const p=preferences(i.userAddress);if(p?.inApp!==false&&p?.executionAlerts!==false)enqueueSnackbar('Intent verified on-chain',{variant:'success'});}),
+      socketService.subscribe('intent_cancelled',upsertIntent),
+    ];
+    socketService.connect(token);
+    return ()=>{unsub.forEach(fn=>fn());socketService.disconnect();window.clearInterval(timer);};
+  },[authenticated,activeAddress,refreshIntents,upsertIntent,acceptPrice,enqueueSnackbar]);
+  const visibleIntents=authenticated?intents:[];
+  const value=useMemo(()=>({intents:visibleIntents,loading,fetchError,latestPrice,priceHistory,connectionStatus,authenticated,authLoading,authError,signIn,signOut,refreshIntents,refreshPrice,upsertIntent}),[visibleIntents,loading,fetchError,latestPrice,priceHistory,connectionStatus,authenticated,authLoading,authError,signIn,signOut,refreshIntents,refreshPrice,upsertIntent]);
+  return <Context.Provider value={value}>{children}</Context.Provider>;
+}
+export function useIntentRealtime(){const ctx=useContext(Context);if(!ctx)throw new Error('Intent provider missing');return ctx;}

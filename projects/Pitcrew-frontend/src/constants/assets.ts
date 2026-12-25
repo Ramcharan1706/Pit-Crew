@@ -11,7 +11,7 @@ export const SUPPORTED_ASSETS: Record<AssetSymbol, Asset> = {
     symbol: 'USDC',
     name: 'USD Coin',
     decimals: 6,
-    active: true,
+    active: false,
   },
   GOFX: {
     symbol: 'GOFX',

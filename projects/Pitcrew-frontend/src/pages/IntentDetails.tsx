@@ -65,11 +65,7 @@ export const IntentDetails: React.FC = () => {
       return 0
     }
 
-    if (intent.condition === 'price_breakout_pct') {
-      return intent.initialPrice * (1 + intent.targetValue / 100)
-    }
-
-    return intent.initialPrice * (1 - intent.targetValue / 100)
+    return intent.targetPrice
   }, [intent])
 
   const priceMovement = useMemo(() => {
@@ -204,7 +200,7 @@ export const IntentDetails: React.FC = () => {
             </div>
             <div>
               <p className="text-xs uppercase tracking-[0.14em] text-slate-500">Price movement</p>
-              <p className={`${priceMovement >= 0 ? 'text-emerald-300' : 'text-red-300'} font-semibold`}>{formatPercentageFull(priceMovement)}</p>
+              <p className={`${priceMovement >= 0 ? 'text-emerald-300' : 'text-red-300'} font-semibold`}>{latestPrice===null ? "Unavailable" : formatPercentageFull(priceMovement)}</p>
             </div>
             <div>
               <p className="text-xs uppercase tracking-[0.14em] text-slate-500">Entry price</p>
@@ -216,7 +212,7 @@ export const IntentDetails: React.FC = () => {
             </div>
             <div>
               <p className="text-xs uppercase tracking-[0.14em] text-slate-500">Current price</p>
-              <p className="font-semibold text-white">{formatUsdFull(currentPrice)}</p>
+              <p className="font-semibold text-white">{latestPrice===null ? "Unavailable" : formatUsdFull(currentPrice)}</p>
             </div>
           </div>
         </aside>
@@ -251,7 +247,7 @@ export const IntentDetails: React.FC = () => {
           </div>
           <div>
             <p className="text-xs uppercase tracking-[0.14em] text-slate-500">Transaction Hash</p>
-            <p className="break-all font-mono text-xs text-emerald-300">{intent.executionTxId || 'Not available yet'}</p>
+            <p className="break-all font-mono text-xs text-emerald-300">{intent.executionTxId || intent.pendingTxId || 'Not available yet'}</p>
           </div>
           <div>
             <p className="text-xs uppercase tracking-[0.14em] text-slate-500">Cancel reason</p>
@@ -262,12 +258,12 @@ export const IntentDetails: React.FC = () => {
 
       <div className="flex flex-wrap gap-3">
         {intent.status === 'triggered' ? (
-          <Button variant="primary" size="lg" onClick={() => setShowApproveModal(true)}>
-            Approve transaction
+          <Button variant="primary" size="lg" onClick={() => {approval.reset();setShowApproveModal(true);}}>
+            {intent.submittedAt ? "Check confirmation" : "Approve transaction"}
           </Button>
         ) : null}
 
-        {(intent.status === 'active' || intent.status === 'triggered') ? (
+        {(intent.status === 'active' || intent.status === 'triggered') && !intent.pendingTxId ? (
           <Button variant="danger" size="lg" onClick={() => setShowCancelModal(true)}>
             Cancel intent
           </Button>

@@ -91,13 +91,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           </nav>
 
           <div className="mt-auto space-y-2 pt-6">
-            <button
-              type="button"
+            <Link to="/profile" onClick={onClose}
               className="flex w-full items-center gap-3 rounded-2xl border border-slate-700 bg-slate-800/70 px-3 py-3 text-sm text-slate-200 transition hover:border-slate-500 hover:bg-slate-800"
             >
               <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-600 bg-slate-900/70 text-xs">⚙</span>
               Settings
-            </button>
+            </Link>
             <div className="rounded-2xl border border-slate-700 bg-slate-800/70 p-3">
               <p className="text-[11px] uppercase tracking-[0.2em] text-slate-500">Wallet</p>
               <p className="mt-2 font-mono text-xs text-slate-200">{activeAddress ? ellipseAddress(activeAddress) : 'Not connected'}</p>

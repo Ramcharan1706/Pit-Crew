@@ -3,34 +3,42 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model Intent {
-  id             String   @id @default(cuid())
-  userAddress    String   @db.VarChar(58)
-  condition      String   @db.VarChar(50)
-  targetValue    Float    @db.DoublePrecision
-  amountAlgo     Float    @db.DoublePrecision
-  recipient      String   @db.VarChar(58)
-  initialPrice   Float    @db.DoublePrecision
-  status         String   @default("active") @db.VarChar(50)
-  triggeredAt    DateTime?
-  triggerPrice   Float? @db.DoublePrecision
-  executedAt     DateTime?
-  executionTxId  String? @db.VarChar(255)
-  expirationAt   DateTime?
-  cancelledAt    DateTime?
-  cancelReason   String? @db.VarChar(255)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                 String   @id @default(cuid())
+  userAddress        String   @db.VarChar(58)
+  condition          String   @db.VarChar(50)
+  targetValue        Float    @db.DoublePrecision
+  targetPrice        Float    @db.DoublePrecision
+  amountMicroAlgo    BigInt
+  recipient          String   @db.VarChar(58)
+  initialPrice       Float    @db.DoublePrecision
+  status             String   @default("active") @db.VarChar(50)
+  triggeredAt        DateTime?
+  triggerPrice       Float?   @db.DoublePrecision
+  executedAt         DateTime?
+  executionTxId      String?  @unique @db.VarChar(255)
+  expirationAt       DateTime?
+  cancelledAt        DateTime?
+  cancelReason       String?  @db.VarChar(255)
+  pendingTxId        String?  @unique @db.VarChar(255)
+  preparedTxn        String?
+  signedTxn          String?
+  lastValidRound     BigInt?
+  submittedAt        DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   @@map("intents")
   @@index([userAddress])
   @@index([status])
   @@index([expirationAt])
   @@index([createdAt])
+  @@index([status, expirationAt])
 }
 
 model ProfileSettings {
@@ -44,4 +52,22 @@ model ProfileSettings {
   updatedAt                DateTime @updatedAt
 
   @@map("profile_settings")
+}
+
+model AuthChallenge {
+  id           String   @id
+  address      String   @db.VarChar(58)
+  unsignedTxn  String
+  expiresAt    DateTime
+  @@index([expiresAt])
+  @@map("auth_challenges")
+}
+
+model AuthSession {
+  tokenHash    String   @id @db.VarChar(64)
+  address      String   @db.VarChar(58)
+  expiresAt    DateTime
+  @@index([expiresAt])
+  @@index([address])
+  @@map("auth_sessions")
 }

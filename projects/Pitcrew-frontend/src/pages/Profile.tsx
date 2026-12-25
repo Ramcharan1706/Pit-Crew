@@ -21,7 +21,7 @@ export const Profile: React.FC = () => {
   const { intents } = useIntentRealtime()
   const [settings, setSettings] = useState<ProfileSettings | null>(null)
   const [saving, setSaving] = useState(false)
-  const network = (import.meta.env.VITE_ALGOD_NETWORK || 'testnet').toUpperCase()
+  const network = 'TESTNET'
 
   useEffect(() => {
     if (!activeAddress) {
@@ -149,10 +149,11 @@ export const Profile: React.FC = () => {
           <div className="grid gap-3 md:grid-cols-2">
             {notificationKeys.map((key) => (
               <label key={key} className="flex items-center justify-between rounded-xl border border-[#1F2937] bg-[#111827] px-3 py-2 text-sm text-slate-200">
-                <span>{key}</span>
+                <span>{key === "priceAlerts" ? "Price alerts (not available yet)" : key}</span>
                 <input
                   type="checkbox"
-                  checked={currentSettings.notificationPreferences[key]}
+                  disabled={key === "priceAlerts"}
+                  checked={key === "priceAlerts" ? false : currentSettings.notificationPreferences[key]}
                   onChange={(event) => updatePreference(key, event.target.checked)}
                 />
               </label>

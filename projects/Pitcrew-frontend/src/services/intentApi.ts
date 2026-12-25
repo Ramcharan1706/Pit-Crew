@@ -2,39 +2,17 @@ import axios from 'axios';
 import { CreateIntentDto, Intent } from '../types/intent';
 import { analyticsService } from './analyticsService';
 
-const API_BASE = import.meta.env.VITE_BACKEND_URL || 'https://pit-crew.onrender.com';
-const api = axios.create({ baseURL: API_BASE, timeout: 12000 });
-const AUTH_TOKEN_KEY = 'pitcrew_auth_token';
-
-const getStoredAuthToken = (): string | null => {
-  try {
-    return localStorage.getItem(AUTH_TOKEN_KEY);
-  } catch {
-    return null;
-  }
-};
-
-const setStoredAuthToken = (token: string | null): void => {
-  try {
-    if (!token) {
-      localStorage.removeItem(AUTH_TOKEN_KEY);
-      return;
-    }
-
-    localStorage.setItem(AUTH_TOKEN_KEY, token);
-  } catch {
-    // ignore storage errors and continue with in-memory usage
-  }
-};
-
-api.interceptors.request.use((config) => {
-  const token = getStoredAuthToken();
-  if (token) {
-    config.headers = config.headers ?? {};
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-
+import { getAuthToken, setAuthToken, unauthorized } from './authToken';
+const API_BASE = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001';
+const api = axios.create({ baseURL: API_BASE, timeout: 15000 });
+api.interceptors.request.use(config => {
+  const token=getAuthToken();
+  if(token)config.headers.Authorization='Bearer '+token;
   return config;
+});
+api.interceptors.response.use(r=>r,error=>{
+  if(error.response?.status===401) unauthorized(error.config?.headers?.Authorization);
+  return Promise.reject(error);
 });
 
 const toFriendlyError = (error: unknown): Error => {
@@ -58,13 +36,15 @@ const toFriendlyError = (error: unknown): Error => {
 export interface HealthResponse {
   ok: boolean;
   db: 'up' | 'down';
-  price?: number;
-  observedAt?: string;
+  price?: number | null;
+  observedAt?: string | null;
+  priceStatus?: string;
 }
 
 export interface AuthChallengeResponse {
   address: string;
-  message: string;
+  challengeId: string;
+  unsignedTxn: string;
   expiresAt: string;
 }
 
@@ -74,13 +54,13 @@ export interface AuthSessionResponse {
   expiresAt: string;
 }
 
-type ConfirmExecutionResponse = Intent | { status: 'pending'; message: string };
+type ConfirmExecutionResponse = Intent | { status: 'pending'; message: string; txId?: string };
 
 export const intentApi = {
   setAuthToken: (token: string | null): void => {
-    setStoredAuthToken(token);
+    setAuthToken(token);
   },
-  getAuthToken: (): string | null => getStoredAuthToken(),
+  getAuthToken: (): string | null => getAuthToken(),
   requestAuthChallenge: async (address: string): Promise<AuthChallengeResponse> => {
     try {
       const response = await api.post('/auth/challenge', { address });
@@ -89,18 +69,21 @@ export const intentApi = {
       throw toFriendlyError(error);
     }
   },
-  verifyAuthChallenge: async (address: string, signature: string): Promise<AuthSessionResponse> => {
+  verifyAuthChallenge: async (challengeId: string, signedTxn: string): Promise<AuthSessionResponse> => {
     try {
-      const response = await api.post('/auth/verify', { address, signature });
-      const session = response.data as AuthSessionResponse;
-      if (session.token) {
-        setStoredAuthToken(session.token);
-      }
-
-      return session;
-    } catch (error) {
-      throw toFriendlyError(error);
-    }
+      const response = await api.post('/auth/verify', { challengeId, signedTxn });
+      return response.data as AuthSessionResponse;
+    } catch (error) { throw toFriendlyError(error); }
+  },
+  logout: async (token: string): Promise<void> => { await axios.post(API_BASE+'/auth/logout', {}, { headers:{Authorization:'Bearer '+token},timeout:5000 }); },
+  marketPrice: async (): Promise<HealthResponse> => {
+    const {data}=await api.get('/market/price'); return data;
+  },
+  prepareExecution: async (id: string): Promise<{txId:string; unsignedTxn:string|null; submitted:boolean}> => {
+    try {return (await api.post('/intents/'+id+'/prepare-execution')).data;} catch(error){throw toFriendlyError(error);}
+  },
+  submitExecution: async (id:string,signedTxn:string): Promise<ConfirmExecutionResponse> => {
+    try {return (await api.post('/intents/'+id+'/submit-execution',{signedTxn})).data;} catch(error){throw toFriendlyError(error);}
   },
   getAuthSession: async (): Promise<AuthSessionResponse> => {
     try {
@@ -129,14 +112,6 @@ export const intentApi = {
   getById: async (id: string): Promise<Intent> => {
     try {
       const response = await api.get(`/intent/${id}`);
-      return response.data as Intent;
-    } catch (error) {
-      throw toFriendlyError(error);
-    }
-  },
-  updateStatus: async (id: string, status: Intent['status']): Promise<Intent> => {
-    try {
-      const response = await api.patch(`/intents/${id}/status`, { status });
       return response.data as Intent;
     } catch (error) {
       throw toFriendlyError(error);
@@ -194,17 +169,6 @@ export const intentApi = {
 
       const response = await api.get(`/intents/${userAddress}/search?${queryParams.toString()}`);
       return response.data as { data: Intent[]; total: number; limit: number; offset: number; hasMore: boolean };
-    } catch (error) {
-      throw toFriendlyError(error);
-    }
-  },
-  /**
-   * Get multi-asset support status
-   */
-  getAssetStatus: async (): Promise<{ supportedAssets: string[] }> => {
-    try {
-      const response = await api.get('/assets');
-      return response.data as { supportedAssets: string[] };
     } catch (error) {
       throw toFriendlyError(error);
     }

@@ -32,7 +32,7 @@ export const Market: React.FC = () => {
     <div className="space-y-6">
       <section className="surface-card rounded-3xl p-8 text-center">
         <p className="text-xs uppercase tracking-[0.22em] text-slate-500">ALGO Price</p>
-        <p className="mt-2 text-6xl font-bold text-white">${formatCurrency(latestPrice || 0, 4)}</p>
+        <p className="mt-2 text-6xl font-bold text-white">{latestPrice===null ? "Unavailable" : "$"+formatCurrency(latestPrice,4)}</p>
       </section>
 
       <section className="surface-card rounded-3xl p-8 text-center">

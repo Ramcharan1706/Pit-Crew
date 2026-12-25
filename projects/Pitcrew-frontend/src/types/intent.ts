@@ -6,7 +6,8 @@ export interface CreateIntentDto {
   recipient: string;
   condition: IntentCondition;
   targetValue: number;
-  amountAlgo: number;
+  amountAlgo: number | string;
+  targetPrice?: number;
   expirationMinutes?: number;
 }
 
@@ -17,6 +18,10 @@ export interface Intent {
   condition: IntentCondition;
   targetValue: number;
   amountAlgo: number;
+  amountMicroAlgo: string;
+  targetPrice: number;
+  pendingTxId?: string | null;
+  submittedAt?: string | null;
   expirationAt: string | null;
   initialPrice: number;
   status: IntentStatus;

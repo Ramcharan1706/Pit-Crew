@@ -102,7 +102,7 @@ export const TriggerCenter: React.FC = () => {
             >
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <p className="rounded-full border border-amber-400/45 bg-amber-500/20 px-3 py-1 text-xs font-semibold uppercase tracking-[0.15em] text-amber-100">
-                  Action Required
+                  {intent.submittedAt ? "Awaiting confirmation" : intent.pendingTxId ? "Approval reserved" : "Action required"}
                 </p>
                 <p className="text-xs text-amber-100/85">Intent {intent.id.slice(0, 8)}</p>
               </div>
@@ -121,7 +121,7 @@ export const TriggerCenter: React.FC = () => {
                 </div>
                 <div className="rounded-2xl border border-amber-400/30 bg-amber-500/12 p-3">
                   <p className="text-xs uppercase tracking-[0.14em] text-amber-200">Current price</p>
-                  <p className="mt-1 text-lg font-semibold text-amber-100">{formatUSD(latestPrice || intent.triggerPrice || intent.initialPrice)}</p>
+                  <p className="mt-1 text-lg font-semibold text-amber-100">{latestPrice===null ? "Unavailable" : formatUSD(latestPrice)}</p>
                 </div>
                 <div className="rounded-2xl border border-amber-400/30 bg-amber-500/12 p-3">
                   <p className="text-xs uppercase tracking-[0.14em] text-amber-200">Intent amount</p>
@@ -136,16 +136,16 @@ export const TriggerCenter: React.FC = () => {
               <div className="mt-4 flex flex-wrap gap-3">
                 <button
                   type="button"
-                  onClick={() => setSelectedIntent(intent)}
+                  onClick={() => {approval.reset();setSelectedIntent(intent);}}
                   disabled={approval.isLoading || cancelBusyId === intent.id}
                   className="rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Approve Transaction
+                  {intent.submittedAt ? "Check confirmation" : "Approve transaction"}
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleCancel(intent.id)}
-                  disabled={approval.isLoading || cancelBusyId === intent.id}
+                  disabled={approval.isLoading || cancelBusyId === intent.id || !!intent.pendingTxId}
                   className="rounded-xl border border-amber-300/45 bg-transparent px-5 py-2.5 text-sm font-semibold text-amber-100 transition hover:bg-amber-500/18 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Cancel Intent

@@ -135,7 +135,7 @@ export const Dashboard: React.FC = () => {
           </div>
           <div className="surface-card rounded-2xl p-4">
             <p className="text-xs uppercase tracking-[0.2em] text-slate-500">ALGO Price</p>
-            <p className="mt-2 text-3xl font-bold text-sky-200">{formatUSD(latestPrice || 0)}</p>
+            <p className="mt-2 text-3xl font-bold text-sky-200">{latestPrice===null ? "Unavailable" : formatUSD(latestPrice)}</p>
           </div>
         </div>
       </section>
