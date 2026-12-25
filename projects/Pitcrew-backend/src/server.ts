@@ -38,14 +38,65 @@ app.use(cors({origin:(origin,cb)=>cb(null,allowed(origin)),methods:['GET','POST'
 app.use(express.json({limit:'32kb'}));
 const server = http.createServer(app);
 const io = new Server(server,{cors:{origin:origins,methods:['GET','POST']},allowRequest:(req,cb)=>cb(null,allowed(req.headers.origin)),maxHttpBufferSize:16384});
-const algodUrl=process.env.ALGOD_SERVER || 'https://testnet-api.algonode.cloud';
-const parsedAlgodUrl=new URL(algodUrl);
-if (!['http:', 'https:'].includes(parsedAlgodUrl.protocol) || (production && parsedAlgodUrl.protocol !== 'https:')) {
-  throw new Error('ALGOD_SERVER must use HTTPS in production');
+// Use Tatum when configured; keep tokenless AlgoNode support for local development.
+const TATUM_ALGOD = 'https://algorand-testnet-algod.gateway.tatum.io';
+const TATUM_INDEXER = 'https://algorand-testnet-indexer.gateway.tatum.io';
+const tatumKey = process.env.TATUM_API_KEY?.trim() || '';
+
+function providerUrl(value: string, name: string): URL {
+  const parsed = new URL(value);
+  if (!['http:', 'https:'].includes(parsed.protocol) ||
+      (production && parsed.protocol !== 'https:')) {
+    throw new Error(name + ' must use HTTPS in production');
+  }
+  return parsed;
 }
-const algod = new algosdk.Algodv2(process.env.ALGOD_TOKEN || '', algodUrl, process.env.ALGOD_PORT || new URL(algodUrl).port || '');
-const indexerUrl=process.env.NODE_ENV==='test' && process.env.TEST_INDEXER_URL ? process.env.TEST_INDEXER_URL : 'https://testnet-idx.algonode.cloud';
-const indexer = new algosdk.Indexer('', indexerUrl, new URL(indexerUrl).port || '');
+
+function tatumHeaders(url: URL, expectedHost: string, name: string) {
+  if (url.hostname !== expectedHost) return undefined;
+  if (url.protocol !== 'https:' || (url.port && url.port !== '443')) {
+    throw new Error(name + ' must use HTTPS on port 443 for Tatum');
+  }
+  if (!tatumKey) throw new Error('TATUM_API_KEY must be configured for Tatum');
+  return { 'x-api-key': tatumKey };
+}
+
+const algodUrl = process.env.ALGOD_SERVER ||
+  (tatumKey ? TATUM_ALGOD : 'https://testnet-api.algonode.cloud');
+const parsedAlgodUrl = providerUrl(algodUrl, 'ALGOD_SERVER');
+const algodHeaders = tatumHeaders(
+  parsedAlgodUrl,
+  new URL(TATUM_ALGOD).hostname,
+  'ALGOD_SERVER'
+);
+const algodPort = process.env.ALGOD_PORT || parsedAlgodUrl.port ||
+  (algodHeaders ? '443' : '');
+if (algodHeaders && algodPort !== '443') {
+  throw new Error('ALGOD_PORT must be 443 for Tatum');
+}
+const algod = new algosdk.Algodv2(
+  algodHeaders || process.env.ALGOD_TOKEN || '',
+  algodUrl,
+  algodPort
+);
+
+const indexerUrl =
+  (process.env.NODE_ENV === 'test' && process.env.TEST_INDEXER_URL)
+    ? process.env.TEST_INDEXER_URL
+    : process.env.INDEXER_SERVER ||
+      (tatumKey ? TATUM_INDEXER : 'https://testnet-idx.algonode.cloud');
+const parsedIndexerUrl = providerUrl(indexerUrl, 'INDEXER_SERVER');
+const indexerHeaders = tatumHeaders(
+  parsedIndexerUrl,
+  new URL(TATUM_INDEXER).hostname,
+  'INDEXER_SERVER'
+);
+const indexer = new algosdk.Indexer(
+  indexerHeaders || '',
+  indexerUrl,
+  parsedIndexerUrl.port || (indexerHeaders ? '443' : '')
+);
+
 const sessionTtl = Number(process.env.AUTH_SESSION_TTL_MS || '3600000');
 if (!Number.isInteger(sessionTtl) || sessionTtl < 60_000 || sessionTtl > 86400000) throw new Error('Invalid AUTH_SESSION_TTL_MS');
 const port = Number(process.env.PORT || '3001');
