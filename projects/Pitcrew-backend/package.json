@@ -1,36 +1,39 @@
 {
-"name": "pitcrew-backend",
-"version": "0.1.0",
-"description": "Backend for Pitcrew DeFi Intent Automation",
-"main": "dist/server.js",
-"scripts": {
-"dev": "tsx watch src/server.ts",
-"build": "prisma generate && tsc",
-"start": "node dist/server.js",
-"postinstall": "prisma generate"
-},
-"dependencies": {
-"@algorandfoundation/algokit-utils": "^9.0.0",
-"@prisma/client": "^5.22.0",
-"algosdk": "^3.0.0",
-"axios": "^1.7.2",
-"cors": "^2.8.5",
-"cron": "^3.1.7",
-"dotenv": "^16.4.5",
-"express": "^4.19.2",
-"node-cron": "^3.0.3",
-"socket.io": "^4.7.5"
-},
-"devDependencies": {
-"@types/cors": "^2.8.17",
-"@types/express": "^4.17.21",
-"@types/node": "^20.14.10",
-"@types/node-cron": "^3.0.11",
-"prisma": "^5.15.0",
-"tsx": "^4.7.2",
-"typescript": "^5.5.3"
-},
-"engines": {
-"node": ">=20.0.0"
-}
+  "name": "pitcrew-backend",
+  "version": "0.1.0",
+  "description": "Backend for Pitcrew DeFi Intent Automation",
+  "main": "dist/server.js",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "prisma generate && tsc",
+    "start": "node dist/server.js",
+    "postinstall": "prisma generate",
+    "db:deploy": "prisma migrate deploy",
+    "db:validate": "prisma validate",
+    "test": "node --import tsx --test tests/security.test.ts",
+    "test:integration": "node --import tsx --test tests/api.integration.test.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.22.0",
+    "algosdk": "^3.0.0",
+    "axios": "^1.7.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/node": "^20.14.10",
+    "prisma": "^5.15.0",
+    "tsx": "^4.7.2",
+    "typescript": "^5.5.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "overrides": {
+    "qs": "6.17.2"
+  }
 }
