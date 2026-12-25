@@ -7,6 +7,12 @@ const direct = 'postgresql://pitcrew:secret@ep-example.us-east-1.aws.neon.tech/p
 
 test('production requires paired pooled and direct Neon URLs with TLS', () => {
   assert.doesNotThrow(() => validateDatabaseUrls(pooled, direct, true));
+  assert.throws(
+    () => validateDatabaseUrls('postgresql://role:secret#bad@host/db', direct, true),
+    error => error instanceof Error &&
+      error.message.includes('without surrounding quotes') &&
+      !error.message.includes('secret'),
+  );
   assert.throws(() => validateDatabaseUrls(direct, direct, true), /pooled Neon DATABASE_URL/);
   assert.throws(() => validateDatabaseUrls(pooled, pooled, true), /direct, non-pooled DIRECT_URL/);
   assert.throws(() => validateDatabaseUrls(pooled, direct.replace('ep-example.', 'ep-other.'), true), /same Neon project/);

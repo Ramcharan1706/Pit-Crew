@@ -3,7 +3,7 @@ function parseDatabaseUrl(value: string, name: string, requirePassword: boolean)
   try {
     url = new URL(value);
   } catch {
-    throw new Error(`${name} must be a valid PostgreSQL connection URL`);
+    throw new Error(`${name} must be a valid PostgreSQL connection URL. Copy the full Neon URI without surrounding quotes and percent-encode special characters in credentials.`);
   }
 
   if (!['postgres:', 'postgresql:'].includes(url.protocol) ||
