@@ -381,7 +381,10 @@ app.use((err:unknown,_req:Request,res:Response,_next:NextFunction)=>{
   if(err instanceof HttpError)return res.status(err.status).json({error:err.message});
   if(err && typeof err==='object' && 'type' in err && err.type==='entity.parse.failed')return res.status(400).json({error:'Invalid JSON'});
   if(err && typeof err==='object' && 'type' in err && err.type==='entity.too.large')return res.status(413).json({error:'Request too large'});
-  console.error('Request failed',safeErrorDetails(err));
+  console.error('Request failed', {
+    ...safeErrorDetails(err),
+    httpStatus: responseStatus(err)
+  });
   res.status(503).json({error:'Service temporarily unavailable'});
 });
 let interval:NodeJS.Timeout|undefined;
