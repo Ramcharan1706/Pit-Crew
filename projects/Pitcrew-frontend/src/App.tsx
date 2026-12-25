@@ -1,3 +1,4 @@
+import './polyfills'
 import { SupportedWallet, WalletId, WalletManager, WalletProvider } from '@txnlab/use-wallet-react'
 import { SnackbarProvider } from 'notistack'
 import { BrowserRouter } from 'react-router-dom'

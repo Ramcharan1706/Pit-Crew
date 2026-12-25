@@ -1,10 +1,9 @@
 import { useRef,useState } from 'react';
 import { useWallet } from '@txnlab/use-wallet-react';
 import { useSnackbar } from 'notistack';
-import algosdk from 'algosdk';
+import { decodeUnsignedTransaction } from 'algosdk';
 import { Intent } from '../types/intent';
 import { intentApi } from '../services/intentApi';
-import { fromBase64,toBase64 } from '../utils/walletProof';
 type ApprovalStage='idle'|'waiting_wallet'|'confirming_chain'|'done'|'failed';
 export function useTransactionApproval(){
   const [isLoading,setIsLoading]=useState(false),[error,setError]=useState<string|null>(null),[txId,setTxId]=useState<string|null>(null),[approvalStage,setApprovalStage]=useState<ApprovalStage>('idle');
@@ -22,8 +21,9 @@ export function useTransactionApproval(){
       reservedId=reservation.txId;setTxId(reservedId);
       if(!reservation.submitted){
         if(!reservation.unsignedTxn)throw new Error('No prepared transaction available');
+        const {fromBase64,toBase64}=await import('../utils/walletProof');
         const bytes=fromBase64(reservation.unsignedTxn);
-        const txn=algosdk.decodeUnsignedTransaction(bytes);
+        const txn=decodeUnsignedTransaction(bytes);
         if(txn.txID()!==reservation.txId||txn.type!=='pay'||txn.genesisID!=='testnet-v1.0'||txn.sender.toString()!==activeAddress||txn.payment?.receiver.toString()!==current.recipient||txn.payment.amount!==BigInt(current.amountMicroAlgo)||txn.fee>10000n||txn.rekeyTo||txn.payment.closeRemainderTo||txn.group||new TextDecoder().decode(txn.note)!=='pitcrew_intent_'+current.id)throw new Error('Prepared payment does not match the intent');
         const signed=await signTransactions([bytes]);
         if(!signed?.[0])throw new Error('Wallet approval cancelled');

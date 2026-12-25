@@ -1,37 +1,8 @@
-import axios from 'axios';
 import { CreateIntentDto, Intent } from '../types/intent';
 import { analyticsService } from './analyticsService';
 
-import { getAuthToken, setAuthToken, unauthorized } from './authToken';
-const API_BASE = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001';
-const api = axios.create({ baseURL: API_BASE, timeout: 15000 });
-api.interceptors.request.use(config => {
-  const token=getAuthToken();
-  if(token)config.headers.Authorization='Bearer '+token;
-  return config;
-});
-api.interceptors.response.use(r=>r,error=>{
-  if(error.response?.status===401) unauthorized(error.config?.headers?.Authorization);
-  return Promise.reject(error);
-});
-
-const toFriendlyError = (error: unknown): Error => {
-  const maybeAxiosError = error as { isAxiosError?: boolean; response?: { data?: { error?: string; message?: string } }; message?: string };
-
-  if (maybeAxiosError?.isAxiosError) {
-    if (!maybeAxiosError.response) {
-      return new Error(`Cannot reach backend at ${API_BASE}. Make sure backend is running.`);
-    }
-
-    const responseMessage = maybeAxiosError.response.data?.error
-      || maybeAxiosError.response.data?.message
-      || maybeAxiosError.message;
-
-    return new Error(responseMessage || 'Request failed');
-  }
-
-  return error instanceof Error ? error : new Error('Unexpected network failure');
-};
+import { getAuthToken, setAuthToken } from './authToken';
+import { api, toFriendlyError } from './apiClient';
 
 export interface HealthResponse {
   ok: boolean;
@@ -75,15 +46,15 @@ export const intentApi = {
       return response.data as AuthSessionResponse;
     } catch (error) { throw toFriendlyError(error); }
   },
-  logout: async (token: string): Promise<void> => { await axios.post(API_BASE+'/auth/logout', {}, { headers:{Authorization:'Bearer '+token},timeout:5000 }); },
+  logout: async (token: string): Promise<void> => { await api.post('/auth/logout', {}, { headers:{Authorization:'Bearer '+token},timeout:5000 }); },
   marketPrice: async (): Promise<HealthResponse> => {
-    const {data}=await api.get('/market/price'); return data;
+    const {data}=await api.get<HealthResponse>('/market/price'); return data;
   },
   prepareExecution: async (id: string): Promise<{txId:string; unsignedTxn:string|null; submitted:boolean}> => {
-    try {return (await api.post('/intents/'+id+'/prepare-execution')).data;} catch(error){throw toFriendlyError(error);}
+    try {return (await api.post<{txId:string; unsignedTxn:string|null; submitted:boolean}>('/intents/'+id+'/prepare-execution')).data;} catch(error){throw toFriendlyError(error);}
   },
   submitExecution: async (id:string,signedTxn:string): Promise<ConfirmExecutionResponse> => {
-    try {return (await api.post('/intents/'+id+'/submit-execution',{signedTxn})).data;} catch(error){throw toFriendlyError(error);}
+    try {return (await api.post<ConfirmExecutionResponse>('/intents/'+id+'/submit-execution',{signedTxn})).data;} catch(error){throw toFriendlyError(error);}
   },
   getAuthSession: async (): Promise<AuthSessionResponse> => {
     try {

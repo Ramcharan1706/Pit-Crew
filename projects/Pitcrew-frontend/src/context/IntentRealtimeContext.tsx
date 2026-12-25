@@ -5,7 +5,6 @@ import { Intent } from '../types/intent';
 import { intentApi } from '../services/intentApi';
 import { getAuthToken,setAuthToken } from '../services/authToken';
 import { socketService } from '../services/socket';
-import { checkedProof,toBase64 } from '../utils/walletProof';
 import { profileSettingsStore } from '../store/profileSettings';
 
 type ConnectionStatus='connected'|'disconnected'|'reconnecting';
@@ -48,6 +47,7 @@ export function IntentRealtimeProvider({children}:{children:React.ReactNode}) {
       if(getAuthToken())await signOut();
       const c=await intentApi.requestAuthChallenge(wallet);
       if(c.address!==wallet||active.current!==wallet)throw new Error('Wallet changed during sign-in');
+      const { checkedProof, toBase64 } = await import('../utils/walletProof');
       const raw=checkedProof(c.unsignedTxn,c.challengeId,wallet);
       const signed=await signTransactions([raw]);
       if(!signed?.[0])throw new Error('Wallet sign-in cancelled');

@@ -8,11 +8,16 @@ import dotenv from 'dotenv';
 import algosdk from 'algosdk';
 import { address, CHALLENGE_PREFIX, decodeBase64, evaluateTarget, finite, hashToken, integer, isTriggered, parseAmount, TESTNET_ID, verifyExactSignedTxn } from './lib/security';
 import { refreshPrice, snapshot } from './lib/price';
+import { validateDatabaseUrls } from './lib/config';
 
 dotenv.config();
 if (!process.env.DATABASE_URL || !process.env.DIRECT_URL) throw new Error('DATABASE_URL and DIRECT_URL must be configured');
 if (process.env.VERCEL) throw new Error('Run this persistent API on Render or another long-running Node host');
 const production = process.env.NODE_ENV === 'production';
+validateDatabaseUrls(process.env.DATABASE_URL, process.env.DIRECT_URL, production);
+if (process.env.TRUST_PROXY !== undefined && !['0', '1'].includes(process.env.TRUST_PROXY)) {
+  throw new Error('TRUST_PROXY must be 0 or 1');
+}
 const origins = (process.env.ALLOWED_ORIGINS || (production ? '' : 'http://localhost:5173,http://localhost:5174')).split(',').map(s=>s.trim()).filter(Boolean);
 if (!origins.length || origins.some(o=>{try { return new URL(o).origin !== o || (production && !o.startsWith('https://')); } catch { return true; }})) throw new Error('Configure exact ALLOWED_ORIGINS (HTTPS in production)');
 const allowed = (origin: string | undefined) => !origin || origins.includes(origin);
@@ -34,11 +39,17 @@ app.use(express.json({limit:'32kb'}));
 const server = http.createServer(app);
 const io = new Server(server,{cors:{origin:origins,methods:['GET','POST']},allowRequest:(req,cb)=>cb(null,allowed(req.headers.origin)),maxHttpBufferSize:16384});
 const algodUrl=process.env.ALGOD_SERVER || 'https://testnet-api.algonode.cloud';
+const parsedAlgodUrl=new URL(algodUrl);
+if (!['http:', 'https:'].includes(parsedAlgodUrl.protocol) || (production && parsedAlgodUrl.protocol !== 'https:')) {
+  throw new Error('ALGOD_SERVER must use HTTPS in production');
+}
 const algod = new algosdk.Algodv2(process.env.ALGOD_TOKEN || '', algodUrl, process.env.ALGOD_PORT || new URL(algodUrl).port || '');
 const indexerUrl=process.env.NODE_ENV==='test' && process.env.TEST_INDEXER_URL ? process.env.TEST_INDEXER_URL : 'https://testnet-idx.algonode.cloud';
 const indexer = new algosdk.Indexer('', indexerUrl, new URL(indexerUrl).port || '');
 const sessionTtl = Number(process.env.AUTH_SESSION_TTL_MS || '3600000');
 if (!Number.isInteger(sessionTtl) || sessionTtl < 60_000 || sessionTtl > 86400000) throw new Error('Invalid AUTH_SESSION_TTL_MS');
+const port = Number(process.env.PORT || '3001');
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be an integer between 1 and 65535');
 const ttl = 5 * 60_000;
 const statuses = ['active','triggered','executed','cancelled'];
 const conditions = ['price_drop_pct','price_breakout_pct'];
@@ -65,6 +76,19 @@ const conflict = (m:string) => new HttpError(409,m);
 const wrap = (handler:(req:Request,res:Response)=>Promise<unknown>) => (req:Request,res:Response,next:NextFunction)=>{ void handler(req,res).catch(next); };
 function input<T>(fn:()=>T):T { try {return fn();}catch(e){throw bad(e instanceof Error ? e.message : 'Invalid input');} }
 const bearer = (req:Request)=>{const m=/^Bearer ([a-f0-9]{64})$/i.exec(req.headers.authorization||'');return m?.[1]||'';};
+function responseStatus(error: unknown): number | undefined {
+  if (!error || typeof error !== 'object' || !('response' in error)) return undefined;
+  const response = error.response;
+  return response && typeof response === 'object' && 'status' in response && typeof response.status === 'number'
+    ? response.status
+    : undefined;
+}
+function safeErrorDetails(error: unknown) {
+  const name = error instanceof Error ? error.name : 'UnknownError';
+  const candidate = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
+  const code = typeof candidate === 'string' && /^[A-Z][A-Z0-9_]{0,31}$/.test(candidate) ? candidate : undefined;
+  return { name, ...(code ? { code } : {}) };
+}
 async function sessionFor(token:unknown):Promise<AuthSession|null> {
   if (typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token)) return null;
   return prisma.authSession.findFirst({where:{tokenHash:hashToken(token),expiresAt:{gt:new Date()}}});
@@ -95,7 +119,15 @@ async function testnetParams() {
   return p;
 }
 app.get('/',(_req,res)=>res.json({service:'PitCrew API',network:'testnet',status:'ok'}));
-app.get('/health',wrap(async (_req,res)=>{await prisma.$queryRaw`SELECT 1`;res.json({ok:true,db:'up',network:'testnet',...snapshot()});}));
+app.get('/health',wrap(async (_req,res)=>{
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({ok:true,db:'up',network:'testnet',...snapshot()});
+  } catch (error) {
+    console.error('Database health check failed',safeErrorDetails(error));
+    res.status(503).json({ok:false,db:'down',network:'testnet',error:'Database unavailable'});
+  }
+}));
 app.get('/market/price',wrap(async(_req,res)=>res.json(await refreshPrice())));
 
 // A zero-fee, zero-amount, standalone self-payment is a proof only, never broadcast.
@@ -122,8 +154,12 @@ app.post('/auth/verify',authLimit,wrap(async(req,res)=>{
   if (!challenge || challenge.expiresAt<=new Date()) throw new HttpError(401,'Challenge expired or missing');
   try {verifyExactSignedTxn(signedTxn,challenge.unsignedTxn,challenge.address);}
   catch {throw new HttpError(401,'Invalid wallet proof; use a standard Testnet account');}
-  const accountInfo=await algod.accountInformation(challenge.address).do();
-  if(accountInfo.authAddr && accountInfo.authAddr.toString()!==challenge.address)throw new HttpError(401,'Rekeyed accounts are not supported');
+  const accountInfo=await algod.accountInformation(challenge.address).do().catch(error=>{
+    if(responseStatus(error)===404)return null;
+    console.error('Wallet account verification failed',safeErrorDetails(error));
+    throw new HttpError(503,'Unable to verify the Testnet wallet account');
+  });
+  if(accountInfo?.authAddr && accountInfo.authAddr.toString()!==challenge.address)throw new HttpError(401,'Rekeyed accounts are not supported');
   const token=crypto.randomBytes(32).toString('hex'), expiresAt=new Date(Date.now()+sessionTtl);
   await prisma.$transaction(async tx=>{
     const consumed=await tx.authChallenge.deleteMany({where:{id:challengeId,expiresAt:{gt:new Date()}}});
@@ -338,10 +374,24 @@ app.use((err:unknown,_req:Request,res:Response,_next:NextFunction)=>{
   if(err instanceof HttpError)return res.status(err.status).json({error:err.message});
   if(err && typeof err==='object' && 'type' in err && err.type==='entity.parse.failed')return res.status(400).json({error:'Invalid JSON'});
   if(err && typeof err==='object' && 'type' in err && err.type==='entity.too.large')return res.status(413).json({error:'Request too large'});
-  console.error('Request failed',process.env.NODE_ENV==='test' ? err : err instanceof Error?err.name:'unknown');
+  console.error('Request failed',safeErrorDetails(err));
   res.status(503).json({error:'Service temporarily unavailable'});
 });
-const interval=setInterval(()=>void monitor(),30_000);
-server.listen(Number(process.env.PORT||3001),'0.0.0.0',()=>{console.log('PitCrew Testnet API listening');void monitor();});
-async function shutdown(){clearInterval(interval);io.close();server.close();await prisma.$disconnect();process.exit(0);}
+let interval:NodeJS.Timeout|undefined;
+async function start() {
+  try {
+    await prisma.$connect();
+    server.listen(port,'0.0.0.0',()=>{
+      console.log('PitCrew Testnet API listening');
+      interval=setInterval(()=>void monitor(),30_000);
+      void monitor();
+    });
+  } catch (error) {
+    console.error('PitCrew API startup failed',safeErrorDetails(error));
+    await prisma.$disconnect();
+    process.exitCode=1;
+  }
+}
+void start();
+async function shutdown(){if(interval)clearInterval(interval);io.close();if(server.listening)server.close();await prisma.$disconnect();process.exit(0);}
 process.on('SIGTERM',()=>void shutdown());process.on('SIGINT',()=>void shutdown());

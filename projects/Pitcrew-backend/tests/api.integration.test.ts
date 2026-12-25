@@ -17,13 +17,17 @@ test('authenticated API and reserved payment lifecycle with mock providers', {sk
   const prisma=new PrismaClient();
   await prisma.authChallenge.deleteMany();await prisma.authSession.deleteMany();await prisma.profileSettings.deleteMany();await prisma.intent.deleteMany();
   const genesis=Buffer.alloc(32,7),genesis64=genesis.toString('base64');
-  let accepted:algosdk.Transaction|undefined, ledger:'absent'|'mismatch'|'confirmed'='absent',broadcasts=0;
+  let accepted:algosdk.Transaction|undefined, ledger:'absent'|'mismatch'|'confirmed'='absent',broadcasts=0,unfundedAddress:string|undefined;
   const mock=http.createServer(async(req,res)=>{
     res.setHeader('content-type','application/json');
     const path=new URL(req.url||'/', 'http://localhost').pathname;
     const json=(data:any)=>res.end(JSON.stringify(data));
     if(path==='/v2/transactions/params')return json({'fee':0,'min-fee':1000,'last-round':100,'genesis-id':'testnet-v1.0','genesis-hash':genesis64,'consensus-version':'mock'});
-    if(path.startsWith('/v2/accounts/'))return json({address:path.split('/').pop(),amount:10000000,'amount-without-pending-rewards':10000000,'min-balance':100000,'pending-rewards':0,rewards:0,round:100,status:'Offline','total-apps-opted-in':0,'total-assets-opted-in':0,'total-created-apps':0,'total-created-assets':0});
+    if(path.startsWith('/v2/accounts/')){
+      const address=path.split('/').pop();
+      if(address===unfundedAddress){res.statusCode=404;return json({message:'Account not found'});}
+      return json({address,amount:10000000,'amount-without-pending-rewards':10000000,'min-balance':100000,'pending-rewards':0,rewards:0,round:100,status:'Offline','total-apps-opted-in':0,'total-assets-opted-in':0,'total-created-apps':0,'total-created-assets':0});
+    }
     if(path==='/price')return json({algorand:{usd:0.2,last_updated_at:Math.floor(Date.now()/1000)}});
     if(path==='/v2/transactions'&&req.method==='POST'){
       const chunks:Buffer[]=[];for await(const c of req)chunks.push(Buffer.from(c));
@@ -59,6 +63,7 @@ test('authenticated API and reserved payment lifecycle with mock providers', {sk
     assert.equal((await request('/health')).status,200,log);
     const a=algosdk.generateAccount(),b=algosdk.generateAccount();
     const aAddr=a.addr.toString(),bAddr=b.addr.toString();
+    unfundedAddress=aAddr;
     async function authenticate(account:typeof a){
       const ch=await request('/auth/challenge','POST',{address:account.addr.toString()});assert.equal(ch.status,200,JSON.stringify(ch.data)+" "+log);
       const txn=algosdk.decodeUnsignedTransaction(Buffer.from(ch.data.unsignedTxn,'base64'));

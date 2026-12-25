@@ -17,7 +17,7 @@ export async function refreshPrice() {
   inFlight = (async()=>{
     try {
       const key = process.env.COINGECKO_API_KEY;
-      const response = await axios.get(process.env.NODE_ENV==='test' && process.env.TEST_PRICE_URL ? process.env.TEST_PRICE_URL : 'https://api.coingecko.com/api/v3/simple/price', {
+      const response = await axios.get<{ algorand?: { usd?: number; last_updated_at?: number } }>(process.env.NODE_ENV==='test' && process.env.TEST_PRICE_URL ? process.env.TEST_PRICE_URL : 'https://api.coingecko.com/api/v3/simple/price', {
         params: { ids: 'algorand', vs_currencies: 'usd', include_last_updated_at: true },
         headers: key ? { 'x-cg-demo-api-key': key } : {},
         timeout: 8000,

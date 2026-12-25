@@ -1,10 +1,11 @@
 import { io } from 'socket.io-client';
 import { Intent } from '../types/intent';
+import { BACKEND_URL } from '../config/backendUrl';
 
 type IntentEvent='intent_created'|'intent_triggered'|'intent_executed'|'intent_cancelled'|'intent_updated';
 type ConnectionState='connected'|'disconnected'|'reconnecting';
 type PriceSnapshot={usd:number|null;observedAt?:string|null;priceStatus?:string};
-const socket=io(import.meta.env.VITE_BACKEND_URL||'http://localhost:3001',{autoConnect:false,reconnection:true,reconnectionDelay:1000});
+const socket=io(BACKEND_URL,{autoConnect:false,reconnection:true,reconnectionDelay:1000});
 export const socketService={
   connect:(token:string)=>{socket.disconnect();socket.auth={token};socket.connect();},
   disconnect:()=>{socket.disconnect();socket.auth={};},

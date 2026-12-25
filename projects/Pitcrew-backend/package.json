@@ -10,7 +10,7 @@
     "postinstall": "prisma generate",
     "db:deploy": "prisma migrate deploy",
     "db:validate": "prisma validate",
-    "test": "node --import tsx --test tests/security.test.ts",
+    "test": "node --import tsx --test tests/security.test.ts tests/config.test.ts",
     "test:integration": "node --import tsx --test tests/api.integration.test.ts"
   },
   "dependencies": {
