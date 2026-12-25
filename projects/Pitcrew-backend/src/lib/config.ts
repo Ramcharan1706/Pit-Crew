@@ -1,7 +1,13 @@
 function parseDatabaseUrl(value: string, name: string, requirePassword: boolean): URL {
+  const trimmed = value.trim();
+  const unquoted = trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+    ? trimmed.slice(1, -1).trim()
+    : trimmed;
   let url: URL;
   try {
-    url = new URL(value);
+    url = new URL(unquoted);
   } catch {
     throw new Error(`${name} must be a valid PostgreSQL connection URL. Copy the full Neon URI without surrounding quotes and percent-encode special characters in credentials.`);
   }

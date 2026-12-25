@@ -62,7 +62,7 @@ Set backend variables in the Render dashboard. Secrets belong only in Render's e
 | `TEST_DATABASE_URL` | Tests only | Disposable local PostgreSQL database named `pitcrew_test`. Never use Neon or production. |
 | `TEST_INDEXER_URL`, `TEST_PRICE_URL` | Tests only | Local mock URLs used by integration tests; do not configure on Render. |
 
-Use Neon's **pooled** connection string (hostname includes `-pooler.`) for `DATABASE_URL`. Use the **direct** connection string (hostname excludes `-pooler.`) for `DIRECT_URL`. Both must point to the same Neon branch, database, and role and preserve Neon's TLS query parameters. Prisma schema declares `url = env("DATABASE_URL")` and `directUrl = env("DIRECT_URL")`.
+Use Neon's **pooled** connection string (hostname includes `-pooler.`) for `DATABASE_URL`. Use the **direct** connection string (hostname excludes `-pooler.`) for `DIRECT_URL`. Both must point to the same Neon branch, database, and role and preserve Neon's TLS query parameters. In Render, set the value to the URI itself; surrounding single or double quotes are accepted, but special characters in the username or password must be percent-encoded (for example, `@` as `%40`). Prisma schema declares `url = env("DATABASE_URL")` and `directUrl = env("DIRECT_URL")`.
 
 ### Vercel frontend
 
@@ -195,7 +195,7 @@ The automated checks cover TypeScript/production builds, security tests, mock AP
 ## Troubleshooting
 
 - **Health returns 503 / database unavailable:** inspect Render logs for the sanitized error code (for example Prisma `P1001` indicates a network/host reachability problem). Confirm Neon is active and both URLs have correct host, database, role, password, and TLS settings. Never paste connection strings in logs, tickets, or source.
-- **Startup fails URL validation:** check that production `DATABASE_URL` is pooled (`-pooler.`), `DIRECT_URL` is unpooled, both target the same database/role, both use TLS, and the Render `ALLOWED_ORIGINS` values are exact HTTPS origins.
+- **Startup fails URL validation:** check that Render's `DATABASE_URL` and `DIRECT_URL` values are the full Neon URIs, that special characters in credentials are percent-encoded, `DATABASE_URL` is pooled (`-pooler.`), `DIRECT_URL` is unpooled, both target the same database/role, both use TLS, and `ALLOWED_ORIGINS` contains exact HTTPS origins. Never paste connection strings into logs or chat.
 - **Frontend cannot connect:** confirm the Vercel production `VITE_BACKEND_URL` is the current HTTPS Render origin, redeploy after changing it, and set the matching origin in Render `ALLOWED_ORIGINS`. Never use localhost in Vercel.
 - **401:** connect a wallet and explicitly verify ownership again; a reload requires a new proof because the frontend token is memory-only.
 - **403/CORS:** compare the frontend scheme and host exactly with Render's `ALLOWED_ORIGINS`. Do not use wildcard origins.
