@@ -175,3 +175,6 @@ node_modules
 *.db
 *.db-journal
 *.tsbuildinfo
+
+!projects/Pitcrew-backend/src/lib/
+!projects/Pitcrew-backend/src/lib/**
